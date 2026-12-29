@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Xếp khối 8x8</title>
-<meta name="claude:search" content="Trò chơi xếp khối trên lưới 8x8 chơi ngay trong trình duyệt. Kéo thả ba khối mỗi lượt vào bàn, lấp đầy hàng hoặc cột để xóa và ghi điểm, xóa liên tiếp để tăng combo. Bàn gỗ tối với các khối màu kẹo bóng, chơi được bằng chuột và cảm ứng. Thể loại block puzzle, tương tự các game xếp gạch không rơi.">
+<meta name="claude:search" content="Trò chơi xếp khối trên lưới 8x8 chơi ngay trong trình duyệt. Kéo thả ba khối mỗi lượt vào bàn, lấp đầy hàng hoặc cột để xóa và ghi điểm, xóa liên tiếp để tăng combo. Bàn gỗ tối với các khối màu kẹo bóng, chơi được bằng chuột và cảm ứng. Có chế độ Gợi ý AI đánh dấu thứ tự đặt khối và vị trí tốt nhất. Thể loại block puzzle, tương tự các game xếp gạch không rơi.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
@@ -15,11 +15,19 @@
 html,body{height:100%;margin:0}
 body{background:var(--bg) radial-gradient(120% 80% at 50% 0%,#3d2a1f 0%,var(--bg) 60%);color:var(--ink);font:16px/1.4 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 main{height:100%;display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.6vh,16px);padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
-header{width:var(--bw);display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{width:var(--bw);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;font-weight:600;margin:0;color:var(--sub)}
 button{font:inherit;font-weight:600;font-size:16px;min-height:44px;padding:0 18px;border:0;border-radius:14px;cursor:pointer;color:#2b1d16;background:var(--acc);box-shadow:inset 0 -4px 0 #c99a1f,0 3px 0 #0004}
 button:active{transform:translateY(2px);box-shadow:inset 0 -2px 0 #c99a1f}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.btns{display:flex;gap:8px}
+#ai[aria-pressed=false]{background:var(--wood-l);color:var(--ink);box-shadow:inset 0 -4px 0 #3b2519,0 3px 0 #0004}
+.c.ai{outline:3px dashed var(--acc);outline-offset:-2px;box-shadow:inset 0 0 0 99px #ffcf4a33}
+.slot{position:relative}
+.slot[data-n]::after{content:attr(data-n);position:absolute;top:6px;left:50%;translate:-50% 0;min-width:26px;height:26px;border-radius:13px;display:grid;place-items:center;font-weight:700;font-size:15px;color:#2b1d16;background:var(--acc);box-shadow:0 2px 0 #0006}
+.slot[data-n="1"] .piece{animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(-4px)}}
+#tip b{color:var(--acc)}
 #new{background:var(--wood-l);color:var(--ink);box-shadow:inset 0 -4px 0 #3b2519,0 3px 0 #0004}
 .score{text-align:center;line-height:1.05}
 #score{font-size:clamp(36px,7vh,52px);font-weight:700}
@@ -57,7 +65,10 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 <main id="app">
   <header>
     <h1>Xếp khối 8x8</h1>
-    <button id="new" type="button">Ván mới</button>
+    <div class="btns">
+      <button id="ai" type="button" aria-pressed="false">Gợi ý AI</button>
+      <button id="new" type="button">Ván mới</button>
+    </div>
   </header>
   <div class="score"><div id="score" aria-live="polite">0</div><div id="best">Kỷ lục: 0</div></div>
   <div class="frame">
@@ -69,7 +80,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
     </div>
   </div>
   <div id="tray"></div>
-  <p class="hint">Kéo khối vào bàn. Lấp đầy hàng hoặc cột để xóa.</p>
+  <p class="hint" id="tip">Kéo khối vào bàn. Lấp đầy hàng hoặc cột để xóa.</p>
 </main>
 <div id="drag" hidden></div>
 <script src="logic.js"></script>
@@ -87,9 +98,9 @@ function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ game, best })); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ game, best, aiOn })); } catch {}
 }
-window.claude?.hot?.snapshot?.(() => ({ game, best }));
+window.claude?.hot?.snapshot?.(() => ({ game, best, aiOn }));
 
 // ---------- layout ----------
 let cs = 40;
@@ -117,7 +128,13 @@ const cellRect = (x, y) => {
   return { left: c.left - b.left, top: c.top - b.top, size: c.width };
 };
 
+let hint = [];
 function paint(preview) {
+  const aiCells = new Set();
+  if (!preview && hint[0]) {
+    const m = hint[0], s = L.SHAPES[game.pieces[m.index].shape];
+    s.cells.forEach(([cx, cy]) => aiCells.add((m.gy + cy) * N + m.gx + cx));
+  }
   const ghost = new Set(), hotR = new Set(), hotC = new Set();
   let pc = 0;
   if (preview) {
@@ -135,6 +152,7 @@ function paint(preview) {
       const col = ghost.has(i) || (hot && v) ? pc : v;
       d.classList.toggle("g", ghost.has(i) && !hot);
       d.classList.toggle("hot", hot && !!col);
+      d.classList.toggle("ai", aiCells.has(i));
       if (col) { d.dataset.c = col; d.style.setProperty("--k", `var(--c${col})`); }
       else { delete d.dataset.c; d.style.removeProperty("--k"); }
     }
@@ -163,8 +181,10 @@ function renderTray() {
     const slot = document.createElement("div");
     slot.className = "slot";
     slot.dataset.i = i;
+    const n = hint.findIndex((m) => m.index === i);
+    if (n >= 0) slot.dataset.n = n + 1;
     if (p) {
-      slot.setAttribute("aria-label", "Khối " + (i + 1));
+      slot.setAttribute("aria-label", "Khối " + (i + 1) + (n >= 0 ? ", AI gợi ý đặt thứ " + (n + 1) : ""));
       const el = pieceEl(p, cs * 0.5, cs * 0.05);
       if (!L.canPlaceAnywhere(game.board, L.SHAPES[p.shape])) el.classList.add("dim");
       slot.appendChild(el);
@@ -179,7 +199,19 @@ function renderScore() {
   $("best").textContent = "Kỷ lục: " + best;
 }
 
+let aiOn = false;
+function updateHint() {
+  hint = aiOn && !game.over ? L.suggest(game.board, game.pieces) : [];
+  const tip = $("tip");
+  if (!aiOn) tip.textContent = "Kéo khối vào bàn. Lấp đầy hàng hoặc cột để xóa.";
+  else if (!hint.length) tip.textContent = "AI: không còn nước đi.";
+  else {
+    tip.replaceChildren("AI: đặt khối ", Object.assign(document.createElement("b"), { textContent: "số 1" }), " vào ô viền vàng (", String(hint[0].score), " điểm đánh giá).");
+  }
+}
+
 function render() {
+  updateHint();
   paint(null);
   renderTray();
   renderScore();
@@ -288,6 +320,12 @@ function restart() {
   save();
 }
 $("new").addEventListener("click", restart);
+function setAi(on) {
+  aiOn = on;
+  $("ai").setAttribute("aria-pressed", String(on));
+  render();
+}
+$("ai").addEventListener("click", () => { setAi(!aiOn); save(); });
 $("again").addEventListener("click", restart);
 new ResizeObserver(() => { if (!drag && game) renderTray(); }).observe(tray);
 
@@ -297,7 +335,7 @@ function boot(data) {
   const d = data && data.game ? data : saved;
   best = Math.max(saved.best || 0, (data && data.best) || 0);
   game = d.game && Array.isArray(d.game.board) ? d.game : L.newGame();
-  render();
+  setAi(!!d.aiOn);
 }
 const hot = window.claude?.hot;
 hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});

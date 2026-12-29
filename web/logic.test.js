@@ -80,4 +80,37 @@ test("random games end cleanly and survive JSON round-trip", () => {
   }
 });
 
+test("hole counting matches the Python solver", () => {
+  const b = L.newBoard();
+  b[0][1] = 1; b[1][0] = 1; // corner (0,0) closed by two blocks and two edges
+  assert.strictEqual(L.countHoles(b), 1);
+  b[4][3] = b[4][5] = b[3][4] = b[5][4] = 1;
+  assert.strictEqual(L.countHoles(b), 2);
+});
+
+test("hint prefers a line clear", () => {
+  const b = L.newBoard();
+  for (let x = 0; x < 6; x++) b[7][x] = 1;
+  const seq = L.suggest(b, [{ shape: shapeId(2, 1), color: 1 }, null, null]);
+  assert.deepStrictEqual(seq.map((m) => [m.index, m.gx, m.gy]), [[0, 6, 7]]);
+});
+
+test("hints are legal and playable in order", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const rand = seeded(seed);
+    const g = L.newGame(rand);
+    let turns = 0;
+    while (!g.over && turns++ < 300) {
+      const seq = L.suggest(g.board, g.pieces);
+      assert(seq.length > 0);
+      for (const m of seq) {
+        if (g.over) break;
+        const dealtBefore = g.pieces;
+        assert(L.play(g, m.index, m.gx, m.gy, rand), `seed ${seed}: hint not playable`);
+        if (g.pieces !== dealtBefore) break; // new hand dealt
+      }
+    }
+  }
+});
+
 console.log(`${n} passed`);

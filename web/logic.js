@@ -114,5 +114,64 @@
     return r;
   }
 
-  g.GridLogic = { SIZE, PIECES, COLORS, CLEAR_BONUS, SHAPES, newBoard, canPlace, canPlaceAnywhere, previewClears, scoreFor, place, isEmpty, dealPieces, isGameOver, newGame, play };
+  // ---------- AI hints ----------
+  // Port of BlockBlastSolver in 12346/block_blast_copilot.py: a move scores
+  // cells placed + 10 * lines^2 - holes, where a hole is an empty cell closed
+  // on all four sides (board edge counts) right after placing, before clearing.
+  function countHoles(b) {
+    let holes = 0;
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++)
+        if (b[y][x] === 0 &&
+            (y === 0 || b[y - 1][x]) && (y === SIZE - 1 || b[y + 1][x]) &&
+            (x === 0 || b[y][x - 1]) && (x === SIZE - 1 || b[y][x + 1])) holes++;
+    return holes;
+  }
+
+  function moveScore(board, shape, gx, gy) {
+    const b = board.map((r) => r.slice());
+    for (const [cx, cy] of shape.cells) b[gy + cy][gx + cx] = 1;
+    const { rows, cols } = previewClears(board, shape, gx, gy);
+    const lines = rows.length + cols.length;
+    return shape.cells.length + 10 * lines * lines - countHoles(b);
+  }
+
+  function bestMove(board, shape) {
+    let best = null;
+    for (let gy = 0; gy <= SIZE - shape.h; gy++)
+      for (let gx = 0; gx <= SIZE - shape.w; gx++)
+        if (canPlace(board, shape, gx, gy)) {
+          const score = moveScore(board, shape, gx, gy);
+          if (!best || score > best.score) best = { gx, gy, score };
+        }
+    return best;
+  }
+
+  const permutations = (a) => a.length <= 1 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p]));
+
+  // Best order and positions for the pieces still in hand, as in
+  // find_best_sequence: every order is tried, each piece takes its best spot
+  // on the board left by the ones before. Orders that place more pieces win,
+  // then the higher total score.
+  function suggest(board, pieces) {
+    const idx = pieces.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+    let best = [], bestTotal = -Infinity;
+    for (const order of permutations(idx)) {
+      let b = board.map((r) => r.slice()), seq = [], total = 0;
+      for (const i of order) {
+        const shape = SHAPES[pieces[i].shape], m = bestMove(b, shape);
+        if (!m) continue;
+        place(b, shape, m.gx, m.gy, pieces[i].color, 1);
+        seq.push({ index: i, gx: m.gx, gy: m.gy, score: m.score });
+        total += m.score;
+      }
+      if (seq.length > best.length || (seq.length === best.length && total > bestTotal)) {
+        best = seq;
+        bestTotal = total;
+      }
+    }
+    return best;
+  }
+
+  g.GridLogic = { SIZE, PIECES, COLORS, CLEAR_BONUS, SHAPES, newBoard, canPlace, canPlaceAnywhere, previewClears, scoreFor, place, isEmpty, dealPieces, isGameOver, newGame, play, countHoles, moveScore, suggest };
 })(globalThis);
