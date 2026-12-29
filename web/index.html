@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xếp khối 8x8</title>
+<meta name="claude:search" content="Trò chơi xếp khối trên lưới 8x8 chơi ngay trong trình duyệt. Kéo thả ba khối mỗi lượt vào bàn, lấp đầy hàng hoặc cột để xóa và ghi điểm, xóa liên tiếp để tăng combo. Bàn gỗ tối với các khối màu kẹo bóng, chơi được bằng chuột và cảm ứng. Có chế độ Gợi ý AI đánh dấu thứ tự đặt khối và vị trí tốt nhất. Thể loại block puzzle, tương tự các game xếp gạch không rơi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2b1d16;--wood:#4a3022;--wood-l:#6b4630;--well:#1c120d;--cell:#3a281e;--ink:#fbefe3;--sub:#d2b49c;--acc:#ffcf4a;
+--c1:#ef5350;--c2:#ff9f2e;--c3:#ffd93b;--c4:#5cc46a;--c5:#2fc6dc;--c6:#5c73e6;--c7:#b660d6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg) radial-gradient(120% 80% at 50% 0%,#3d2a1f 0%,var(--bg) 60%);color:var(--ink);font:16px/1.4 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+main{height:100%;display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.6vh,16px);padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+header{width:var(--bw);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:20px;font-weight:600;margin:0;color:var(--sub)}
+button{font:inherit;font-weight:600;font-size:16px;min-height:44px;padding:0 18px;border:0;border-radius:14px;cursor:pointer;color:#2b1d16;background:var(--acc);box-shadow:inset 0 -4px 0 #c99a1f,0 3px 0 #0004}
+button:active{transform:translateY(2px);box-shadow:inset 0 -2px 0 #c99a1f}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.btns{display:flex;gap:8px}
+#ai[aria-pressed=false]{background:var(--wood-l);color:var(--ink);box-shadow:inset 0 -4px 0 #3b2519,0 3px 0 #0004}
+.c.ai{outline:3px dashed var(--acc);outline-offset:-2px;box-shadow:inset 0 0 0 99px #ffcf4a33}
+.slot{position:relative}
+.slot[data-n]::after{content:attr(data-n);position:absolute;top:6px;left:50%;translate:-50% 0;min-width:26px;height:26px;border-radius:13px;display:grid;place-items:center;font-weight:700;font-size:15px;color:#2b1d16;background:var(--acc);box-shadow:0 2px 0 #0006}
+.slot[data-n="1"] .piece{animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(-4px)}}
+#tip b{color:var(--acc)}
+#new{background:var(--wood-l);color:var(--ink);box-shadow:inset 0 -4px 0 #3b2519,0 3px 0 #0004}
+.score{text-align:center;line-height:1.05}
+#score{font-size:clamp(36px,7vh,52px);font-weight:700}
+#best{color:var(--sub);font-size:15px;margin-top:4px}
+.frame{position:relative;width:var(--bw);padding:calc(var(--bw)*.025);border-radius:calc(var(--bw)*.05);background:linear-gradient(#7a5038,var(--wood));box-shadow:inset 0 2px 0 #9a6a4c,inset 0 -5px 0 #2e1d14,0 14px 0 -4px #00000055,0 24px 40px #0007}
+#board{position:relative;display:grid;grid-template-columns:repeat(8,1fr);gap:calc(var(--cs)*.08);padding:calc(var(--cs)*.08);aspect-ratio:1;border-radius:calc(var(--bw)*.03);background:var(--well);box-shadow:inset 0 4px 10px #000a}
+.c,.b{border-radius:22%;background:var(--cell);box-shadow:inset 0 3px 4px #0006}
+.b,.c[data-c]{background:var(--k);box-shadow:inset 0 calc(var(--cs)*-.1) 0 #0000004d,inset 0 calc(var(--cs)*.07) 0 #ffffff59,0 2px 0 #0005}
+.c.g{opacity:.5}
+.c.hot{filter:brightness(1.25)}
+.c.pop{animation:pop .18s ease-out}
+@keyframes pop{from{transform:scale(.75)}}
+.fx{position:absolute;border-radius:22%;background:var(--k);pointer-events:none;animation:out .32s ease-in forwards}
+@keyframes out{to{transform:scale(0) rotate(25deg);opacity:.2}}
+.float{position:absolute;left:0;right:0;text-align:center;font-weight:700;font-size:clamp(24px,calc(var(--cs)*.75),40px);pointer-events:none;text-shadow:0 3px 0 #0008;animation:rise .95s ease-out forwards}
+@keyframes rise{to{transform:translateY(calc(var(--cs)*-1.4));opacity:0}}
+#tray{width:var(--bw);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:calc(var(--cs)*3.1);flex:none}
+.slot{display:grid;place-items:center;touch-action:none;cursor:grab;border-radius:16px}
+.slot:focus-visible{outline:3px solid var(--acc)}
+.piece{display:grid;gap:calc(var(--cs)*.05)}
+.piece.dim{opacity:.35}
+.piece.gone{visibility:hidden}
+#drag{position:fixed;left:0;top:0;display:grid;pointer-events:none;z-index:5;filter:drop-shadow(0 10px 10px #0008)}
+#over{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:inherit;background:#1c120dd9;text-align:center;padding:16px}
+#over.on{display:flex;animation:fade .4s}
+@keyframes fade{from{opacity:0}}
+#over h2{margin:0;font-size:clamp(30px,6vw,44px);line-height:1.05}
+#over p{margin:0 0 8px;color:var(--sub);font-size:18px}
+#over b{color:var(--acc)}
+.hint{color:var(--sub);font-size:14px;text-align:center;margin:auto 0 0;opacity:.8}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>Xếp khối 8x8</h1>
+    <div class="btns">
+      <button id="ai" type="button" aria-pressed="false">Gợi ý AI</button>
+      <button id="new" type="button">Ván mới</button>
+    </div>
+  </header>
+  <div class="score"><div id="score" aria-live="polite">0</div><div id="best">Kỷ lục: 0</div></div>
+  <div class="frame">
+    <div id="board" aria-label="Bàn chơi 8x8"></div>
+    <div id="over" role="dialog" aria-labelledby="overT">
+      <h2 id="overT">Hết chỗ đặt!</h2>
+      <p>Điểm ván này: <b id="final">0</b></p>
+      <button id="again" type="button">Chơi lại</button>
+    </div>
+  </div>
+  <div id="tray"></div>
+  <p class="hint" id="tip">Kéo khối vào bàn. Lấp đầy hàng hoặc cột để xóa.</p>
+</main>
+<div id="drag" hidden></div>
+<script src="logic.js"></script>
+<script>
+{
+const L = GridLogic, N = L.SIZE;
+const $ = (id) => document.getElementById(id);
+const board = $("board"), tray = $("tray"), dragEl = $("drag"), root = document.documentElement;
+const KEY = "xep-khoi-8x8";
+
+let game, best = 0, drag = null;
+
+// ---------- saving ----------
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ game, best, aiOn })); } catch {}
+}
+window.claude?.hot?.snapshot?.(() => ({ game, best, aiOn }));
+
+// ---------- layout ----------
+let cs = 40;
+function layout() {
+  const w = Math.min(innerWidth - 32, 540);
+  const h = innerHeight - 250;
+  const bw = Math.max(240, Math.min(w, h / 1.18));
+  root.style.setProperty("--bw", bw + "px");
+  cs = (bw * 0.95) / N;
+  root.style.setProperty("--cs", cs + "px");
+}
+new ResizeObserver(layout).observe(document.body);
+layout();
+
+// ---------- board ----------
+const cells = [];
+for (let i = 0; i < N * N; i++) {
+  const d = document.createElement("div");
+  d.className = "c";
+  board.appendChild(d);
+  cells.push(d);
+}
+const cellRect = (x, y) => {
+  const r = cells[y * N + x], b = board.getBoundingClientRect(), c = r.getBoundingClientRect();
+  return { left: c.left - b.left, top: c.top - b.top, size: c.width };
+};
+
+let hint = [];
+function paint(preview) {
+  const aiCells = new Set();
+  if (!preview && hint[0]) {
+    const m = hint[0], s = L.SHAPES[game.pieces[m.index].shape];
+    s.cells.forEach(([cx, cy]) => aiCells.add((m.gy + cy) * N + m.gx + cx));
+  }
+  const ghost = new Set(), hotR = new Set(), hotC = new Set();
+  let pc = 0;
+  if (preview) {
+    const s = L.SHAPES[preview.shape];
+    pc = preview.color;
+    s.cells.forEach(([cx, cy]) => ghost.add((preview.gy + cy) * N + preview.gx + cx));
+    const p = L.previewClears(game.board, s, preview.gx, preview.gy);
+    p.rows.forEach((r) => hotR.add(r));
+    p.cols.forEach((c) => hotC.add(c));
+  }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const d = cells[y * N + x], v = game.board[y][x], i = y * N + x;
+      const hot = hotR.has(y) || hotC.has(x);
+      const col = ghost.has(i) || (hot && v) ? pc : v;
+      d.classList.toggle("g", ghost.has(i) && !hot);
+      d.classList.toggle("hot", hot && !!col);
+      d.classList.toggle("ai", aiCells.has(i));
+      if (col) { d.dataset.c = col; d.style.setProperty("--k", `var(--c${col})`); }
+      else { delete d.dataset.c; d.style.removeProperty("--k"); }
+    }
+}
+
+// ---------- tray ----------
+function pieceEl(p, size, gap) {
+  const s = L.SHAPES[p.shape], el = document.createElement("div");
+  el.className = "piece";
+  el.style.gridTemplateColumns = `repeat(${s.w},${size}px)`;
+  el.style.gridTemplateRows = `repeat(${s.h},${size}px)`;
+  el.style.gap = gap + "px";
+  for (const [x, y] of s.cells) {
+    const b = document.createElement("div");
+    b.className = "b";
+    b.style.gridArea = `${y + 1}/${x + 1}`;
+    b.style.setProperty("--k", `var(--c${p.color})`);
+    el.appendChild(b);
+  }
+  return el;
+}
+
+function renderTray() {
+  tray.replaceChildren();
+  game.pieces.forEach((p, i) => {
+    const slot = document.createElement("div");
+    slot.className = "slot";
+    slot.dataset.i = i;
+    const n = hint.findIndex((m) => m.index === i);
+    if (n >= 0) slot.dataset.n = n + 1;
+    if (p) {
+      slot.setAttribute("aria-label", "Khối " + (i + 1) + (n >= 0 ? ", AI gợi ý đặt thứ " + (n + 1) : ""));
+      const el = pieceEl(p, cs * 0.5, cs * 0.05);
+      if (!L.canPlaceAnywhere(game.board, L.SHAPES[p.shape])) el.classList.add("dim");
+      slot.appendChild(el);
+    }
+    tray.appendChild(slot);
+  });
+}
+
+function renderScore() {
+  best = Math.max(best, game.score);
+  $("score").textContent = game.score;
+  $("best").textContent = "Kỷ lục: " + best;
+}
+
+let aiOn = false;
+function updateHint() {
+  hint = aiOn && !game.over ? L.suggest(game.board, game.pieces) : [];
+  const tip = $("tip");
+  if (!aiOn) tip.textContent = "Kéo khối vào bàn. Lấp đầy hàng hoặc cột để xóa.";
+  else if (!hint.length) tip.textContent = "AI: không còn nước đi.";
+  else {
+    tip.replaceChildren("AI: đặt khối ", Object.assign(document.createElement("b"), { textContent: "số 1" }), " vào ô viền vàng (", String(hint[0].score), " điểm đánh giá).");
+  }
+}
+
+function render() {
+  updateHint();
+  paint(null);
+  renderTray();
+  renderScore();
+  $("over").classList.toggle("on", game.over);
+  $("final").textContent = game.score;
+}
+
+// ---------- effects ----------
+function floatText(text, color, dy) {
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.color = color;
+  f.style.top = `calc(50% - ${cs / 2}px + ${dy}px)`;
+  board.appendChild(f);
+  setTimeout(() => f.remove(), 1000);
+}
+
+function burst(cleared, ox, oy) {
+  for (const c of cleared) {
+    const r = cellRect(c.x, c.y), f = document.createElement("div");
+    f.className = "fx";
+    Object.assign(f.style, { left: r.left + "px", top: r.top + "px", width: r.size + "px", height: r.size + "px", animationDelay: 0.03 * (Math.abs(c.x - ox) + Math.abs(c.y - oy)) + "s" });
+    f.style.setProperty("--k", `var(--c${c.color})`);
+    board.appendChild(f);
+    setTimeout(() => f.remove(), 700);
+  }
+}
+
+// ---------- dragging ----------
+function target(px, py) {
+  const p = game.pieces[drag.i], s = L.SHAPES[p.shape];
+  const pitch = cellRect(1, 0).left - cellRect(0, 0).left;
+  const o = board.getBoundingClientRect(), first = cellRect(0, 0);
+  const left = px - (s.w * pitch) / 2, top = py - (s.h * pitch) / 2 - drag.lift;
+  const gx = Math.round((left - o.left - first.left) / pitch);
+  const gy = Math.round((top - o.top - first.top) / pitch);
+  return L.canPlace(game.board, s, gx, gy) ? { gx, gy } : null;
+}
+
+function move(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = game.pieces[drag.i], s = L.SHAPES[p.shape];
+  const w = dragEl.offsetWidth, h = dragEl.offsetHeight;
+  dragEl.style.transform = `translate(${e.clientX - w / 2}px,${e.clientY - h / 2 - drag.lift}px)`;
+  const t = target(e.clientX, e.clientY);
+  const k = t ? t.gx + "," + t.gy : "";
+  if (k !== drag.k) {
+    drag.k = k;
+    drag.t = t;
+    paint(t ? { shape: p.shape, color: p.color, gx: t.gx, gy: t.gy } : null);
+  }
+}
+
+function start(e) {
+  const slot = e.target.closest(".slot");
+  if (!slot || drag || game.over) return;
+  const i = +slot.dataset.i, p = game.pieces[i];
+  if (!p) return;
+  e.preventDefault();
+  const pitch = cellRect(1, 0).left - cellRect(0, 0).left, size = cellRect(0, 0).size;
+  dragEl.replaceChildren(pieceEl(p, size, pitch - size));
+  dragEl.hidden = false;
+  slot.firstChild.classList.add("gone");
+  drag = { i, id: e.pointerId, lift: e.pointerType === "touch" ? cs * 1.6 : 0, k: null, t: null };
+  move(e);
+}
+
+function end(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { i, t } = drag;
+  drag = null;
+  dragEl.hidden = true;
+  if (!t || e.type === "pointercancel") return render();
+
+  const p = game.pieces[i], s = L.SHAPES[p.shape];
+  const r = L.play(game, i, t.gx, t.gy);
+  if (!r) return render();
+  render();
+
+  s.cells.forEach(([cx, cy]) => {
+    const d = cells[(t.gy + cy) * N + t.gx + cx];
+    if (d.dataset.c) { d.classList.remove("pop"); void d.offsetWidth; d.classList.add("pop"); }
+  });
+  if (r.cleared.length) {
+    burst(r.cleared, t.gx + s.w / 2, t.gy + s.h / 2);
+    floatText("+" + r.points, "var(--acc)", 0);
+    if (r.combo >= 2) floatText("Combo x" + r.combo, `var(--c${p.color})`, cs * 1.1);
+    if (r.boardCleared) floatText("Sạch bàn! +" + L.CLEAR_BONUS, "var(--c5)", cs * 2.2);
+  }
+  if (r.over) {
+    $("over").classList.remove("on");
+    setTimeout(() => { $("over").classList.add("on"); $("again").focus(); }, 650);
+  }
+  save();
+}
+
+tray.addEventListener("pointerdown", start);
+addEventListener("pointermove", move);
+addEventListener("pointerup", end);
+addEventListener("pointercancel", end);
+
+function restart() {
+  game = L.newGame();
+  render();
+  save();
+}
+$("new").addEventListener("click", restart);
+function setAi(on) {
+  aiOn = on;
+  $("ai").setAttribute("aria-pressed", String(on));
+  render();
+}
+$("ai").addEventListener("click", () => { setAi(!aiOn); save(); });
+$("again").addEventListener("click", restart);
+new ResizeObserver(() => { if (!drag && game) renderTray(); }).observe(tray);
+
+// ---------- boot ----------
+function boot(data) {
+  const saved = load();
+  const d = data && data.game ? data : saved;
+  best = Math.max(saved.best || 0, (data && data.best) || 0);
+  game = d.game && Array.isArray(d.game.board) ? d.game : L.newGame();
+  setAi(!!d.aiOn);
+}
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
